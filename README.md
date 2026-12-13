@@ -1,4 +1,22 @@
-# GridLab | Economic dispatch
+# GridLab | v2.0 development
+
+[Stable v1.0](https://github.com/calfer007/QuantumPowerGrid/tree/a16f64082e335676cf6d6bcb28cd701319edfa0b) · [Day planner](day.html) · [Single-hour lab](index.html)
+
+## Daily scheduling
+
+Open day.html to compare a synthetic day with and without ideal battery storage. The day planner uses classical dynamic programming. QAOA remains a separate single-hour experiment.
+
+| Component | Implementation | Verification |
+|---|---|---|
+| Single-hour dispatch | index.html and solver.js | test.js and dashboard-test.js |
+| Battery scheduling | day.html and schedule.js | schedule-test.js |
+| Sampling study | benchmark.js | Results below |
+
+For each hour and possible ending charge, keep the least expensive path to that charge. Generation equals demand plus the increase in stored energy. Each transition respects the power limit and obtains the cheapest generation mix from the hourly solver. This works because future costs depend only on time and remaining energy. Start and finish at zero charge. The model assumes perfect efficiency and no degradation. It is a scheduling baseline, not a full unit commitment model.
+
+Run `node schedule-test.js` to verify energy balance, capacity, power, costs, infeasibility and terminal charge.
+
+## Single-hour model
 
 GridLab compares a minimum-cost electricity allocation with results from a one-layer Quantum Approximate Optimization Algorithm (QAOA) statevector simulator. The browser runs both methods locally using JavaScript.
 

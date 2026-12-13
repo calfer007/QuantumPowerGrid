@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GridLab | Day planner</title>
+<style>
+body{margin:0;background:#f3f6f8;color:#172f43;font:16px/1.5 system-ui}
+main{max-width:960px;margin:auto;padding:4%}
+a{color:#116353}h1{margin:20px 0 0}p{margin:6px 0 20px}
+section,article{padding:18px;background:white;border:1px solid #dae2ea;border-radius:15px;margin:10px 0}
+.cards,section{display:flex;gap:16px;flex-wrap:wrap}
+article{flex:1}article:last-child{background:#d8f7ec;color:#105947}
+strong{display:block;font-size:24px}
+select{font:inherit;border:1px solid #b2c3cb;border-radius:7px;padding:6px}
+table{width:100%;white-space:nowrap;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px;border-bottom:1px solid #dde5ea}
+th{font-size:14px}th:first-child,td:first-child{text-align:left}
+figure{margin:0;overflow:auto;background:white;border-radius:14px}
+.charge{color:#116353}.draw{color:#6542ad}
+</style>
+<main><a href="index.html">← GridLab · Single hour</a>
+<h1>24-hour battery planner</h1>
+<p>Compare one synthetic day with and without battery storage. The classical solver schedules charging and discharging together across all 24 hours.</p>
+<section><label>Storage <select id="capacity"><option value="0">0 MWh</option><option value="2">20 MWh</option><option value="4" selected>40 MWh</option><option value="8">80 MWh</option></select></label>
+<label>Power limit <select id="power"><option value="1">10 MW</option><option value="2" selected>20 MW</option><option value="3">30 MW</option></select></label></section>
+<div id="totals" class="cards" aria-live="polite"></div>
+<p><span class="charge">+ Charge</span> draws extra power. <span class="draw">− Discharge</span> supplies demand. Stored energy is measured at the end of each hour.</p>
+<figure><table><thead><tr><th>Hour</th><th>Demand MW</th><th>Generation MW</th><th>Battery MW</th><th>Stored MWh</th><th>Cost</th></tr></thead><tbody id="rows"></tbody></table></figure>
+<p>Ideal storage with no losses or wear. Starts and ends empty. Solar capacity varies with daylight. Gas prices rise from ₹6,000 to ₹9,000/MWh for hours 17–21. Each row covers one hour.</p></main>
+<script src="solver.js"></script><script src="schedule.js"></script>
+<script>
+const get=id=>document.getElementById(id), money=x=>'₹'+x.toLocaleString('en-IN');
+const hours=dayProfile(),base=schedule(hours,0,0);
+function show(){
+ const plan=schedule(hours,+get('capacity').value,+get('power').value);
+ get('totals').innerHTML=[['Without storage',base.cost],['With storage',plan.cost],['Daily savings',base.cost-plan.cost]].map(([title,n])=>'<article>'+title+'<strong>'+money(n)+'</strong></article>').join('');
+ get('rows').innerHTML=plan.rows.map(({d,change,end,cost},h)=>`<tr><td>${String(h).padStart(2,'0')}:00</td><td>${10*d}</td><td>${10*(d+change)}</td><td class="${change>0?'charge':'draw'}">${change>0?'+':''}${10*change}</td><td>${10*end}</td><td>${money(cost)}</td></tr>`).join('');
+}
+get('power').onchange=get('capacity').onchange=show;show();
+</script></html>
