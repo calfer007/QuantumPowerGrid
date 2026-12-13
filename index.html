@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GridLab | Economic dispatch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f8;color:#182a40;font:15px/1.5 system-ui}
+header{background:#10263a;color:white}
+nav,main{max-width:1180px;margin:auto;padding:20px 4%}
+nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav strong{font-size:22px;letter-spacing:-1px}
+nav span{color:#99efdb;font-size:13px}
+h1{font-size:clamp(28px,4vw,40px);letter-spacing:-1.5px;margin:8px 0 0}
+p{margin:4px 0 18px;color:#536579}
+h2{font-size:18px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:330px 1fr;gap:20px;align-items:start}
+section,details{background:white;border:1px solid #dce3eb;padding:22px;border-radius:16px;margin-bottom:16px}
+button,select,input{font:inherit;color:inherit;border:1px solid #ccd6df;background:white;border-radius:7px;padding:8px;min-width:0}
+button,summary,select{cursor:pointer;font-weight:600}
+button:hover{background:#eef4fa}
+#run{background:#116353;color:white;width:100%;padding:12px;margin-top:20px}
+#run:hover{background:#10493f}
+input[type=range]{width:100%;accent-color:#116353}
+.fields{display:grid;grid-template-columns:1fr 66px 89px;align-items:center;gap:10px 6px;margin:20px 0}
+small,.muted{font-size:13px;color:#52657b}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair>*{min-width:0}
+select,#seed{display:block;width:100%;margin-top:6px}
+.card{padding:16px;background:#e7f7f1;border-radius:12px;color:#105848}
+.card+.card{background:#f0edff;color:#5143a1}
+.big{font-size:clamp(18px,2.6vw,30px);display:block;letter-spacing:-.7px}
+.track{display:flex;background:#edf1f6;height:28px;border-radius:6px;overflow:hidden;margin:5px 0 14px}
+.track span{display:grid;place-items:center;font-size:13px;font-weight:bold;color:#122338}
+i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}
+td,th{padding:8px 0;border-bottom:1px solid #edf1f6}
+td:first-child,th:first-child{text-align:left}
+summary{color:#265571}
+#status{color:#943e0b;margin-top:8px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}section,details{padding:15px}.card{padding:10px}.pair{gap:6px}body{font-size:14px}}
+</style>
+<header><nav><strong><b style="color:#70e6be">ϟ</b> GridLab</strong><span>● &nbsp; Local simulation &nbsp; / &nbsp; 1 hour</span></nav></header>
+<main>
+<h1>Power dispatch lab</h1>
+<p>Meet demand at the lowest cost. Compare an exact dispatch with a simulated quantum search.</p>
+<div class="grid"><section>
+<form id="form">
+<div class="row"><h2>Scenario</h2><button type="reset">Reset</button></div>
+<label class="row" for="d">Demand <strong id="mw"></strong></label>
+<input id="d" type="range" min="0" max="240" step="10" value="100">
+<div class="row muted"><span>0 MW</span><span>240 MW</span></div>
+<div class="fields" id="fields"><small>Source</small><small>MW cap</small><small>₹ / MWh</small></div>
+<small id="total"></small>
+<hr style="border:0;border-top:1px solid #dee5ee;margin:18px 0">
+<div class="pair"><label>Samples<select id="shots"><option>32</option><option selected>256</option><option>1024</option><option>4096</option></select></label>
+<label>Seed<input id="seed" type="number" min="0" max="999999" required value="42"></label></div>
+<button id="run">Run comparison →</button>
+<div id="status" role="status"></div>
+</form></section>
+<div id="out" aria-live="polite"></div></div>
+<details><summary>How to read this experiment</summary>
+<p>Each decision block supplies 10 MW for one hour. The exact solver buys the cheapest blocks first. One-layer QAOA changes the probabilities of bit strings, then we report the cheapest balanced sample. A smaller gap is better. A zero gap means this run matched the optimum.</p>
+<p>Uniform probability counts balanced bit strings before optimization. Multiple strings can encode the same dispatch. Timings include local computation only and vary by device. This experiment cannot demonstrate quantum speedup.</p>
+Synthetic inputs • No network flows, losses, ramp limits or startup costs. Educational use only.</details>
+</main>
+<script src="solver.js"></script>
+<script>
+const el=id=>document.getElementById(id), names=['Solar','Wind','Coal','Gas'],colors=['#ffd170','#67ddc1','#a3b6cd','#b3a6ff'];
+const label=i=>'<i style="background:'+colors[i]+'"></i>'+names[i];
+names.forEach((name,i)=>el('fields').insertAdjacentHTML('beforeend',`<span>${label(i)}</span>
+<input id="c${i}" aria-label="${name} MW capacity" required type="number" min="0" max="60" step="10" value="${[30,40,60,50][i]}">
+<input id="r${i}" aria-label="${name} rate" required type="number" min="0" max="99999" value="${[2000,3000,5000,6000][i]}">`));
+const read=id=>Number(el(id).value), caps=()=>names.map((_,i)=>read('c'+i)/10);
+const money=n=>'₹'+n.toLocaleString('en-IN'),pct=v=>(100*v).toFixed(2)+'%';
+function update(){
+ el('mw').textContent=read('d')+' MW';
+ el('total').textContent='Available capacity '+caps().reduce((a,b)=>a+b*10,0)+' MW · 10 MW blocks';
+ el('out').innerHTML='<section>Run comparison to refresh the results.</section>';
+ el('status').textContent='';
+}
+function run(){
+ update();
+ const d=read('d')/10,cap=caps(),rate=names.map((_,i)=>read('r'+i)),shots=read('shots'),seed=read('seed');
+ const start=performance.now(),a=exact(d,cap,rate),middle=performance.now();
+ if(!a){el('out').innerHTML='<section><h2>Insufficient capacity</h2>Shortfall of '+10*(d-cap.reduce((x,y)=>x+y,0))+' MW. Lower demand or increase available generation.</section>';return}
+ const q=quantum(d,cap,rate,shots,seed),end=performance.now(),b=q.winner;
+ const bar=x=>'<div class="track">'+x.map((v,i)=>v?`<span style="width:${100*v/d}%;background:${colors[i]}">${v/d>.09?v*10:''}</span>`:'').join('')+'</div>';
+ const ms=v=>v<.01?'&lt;0.01':v.toFixed(2);
+ el('out').innerHTML=`<section><div class="row"><h2>Hourly cost</h2><small>${10*d} MW demand</small></div>
+ <div class="pair"><div class="card">Exact · Greedy<strong class="big">${money(a.cost)}</strong>${ms(middle-start)} ms</div>
+ <div class="card">QAOA · Best sample<strong class="big">${b?money(b.cost):'No match'}</strong>${ms(end-middle)} ms</div></div>
+ <p style="margin-top:12px">${b?'Extra cost <b>'+money(b.cost-a.cost)+'</b> · Gap <b>'+(a.cost?pct((b.cost-a.cost)/a.cost):'undefined at zero cost')+'</b>':'No balanced sample. Increase samples or change seed.'}</p>
+ <h2>Generation mix · MW</h2>Exact ${bar(a.x)}${b?'QAOA '+bar(b.x):''}
+ <table><tr><th>Source</th><th>Capacity</th><th>Exact</th><th>QAOA</th></tr>${names.map((_,i)=>`<tr><td>${label(i)}</td><td>${10*cap[i]}</td><td>${10*a.x[i]}</td><td>${b?10*b.x[i]:'—'}</td></tr>`).join('')}</table></section>
+ <section><div class="row"><h2>Sampling results</h2><button id="csv">Export CSV ↓</button></div>
+ <b>${q.hit} of ${shots}</b> samples met demand · ${pct(q.hit/shots)}
+ <p>Probability of meeting demand · ${pct(q.uniform)} for uniform sampling vs. ${pct(q.feasible)} with QAOA.</p>
+ <details><summary>Circuit details · ${q.bits.length} qubits</summary>
+ Depth parameter p = 1 · ${2**q.bits.length} states<br>γ = ${q.angles[0].toFixed(5)}, β = ${q.angles[1].toFixed(5)} rad<br>Penalty = ${money(q.penalty)} per squared block error<br>Bit weights in blocks, least significant first<br>${names.map((n,i)=>n+' '+(q.bits.filter(t=>t[0]===i).map(t=>t[1]).join(' + ')||'off')).join(' · ')}</details></section>`;
+ el('csv').onclick=()=>{
+ const rows=[['source','capacity_MW','INR_MWh','exact_MW','QAOA_MW','demand_MW','shots','seed','balanced_samples','exact_total_INR','QAOA_total_INR'],...names.map((n,i)=>[n,10*cap[i],rate[i],10*a.x[i],b?10*b.x[i]:'',10*d,shots,seed,q.hit,a.cost,b?b.cost:''])];
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\r\n')],{type:'text/csv'}));link.download='dispatch.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+ };
+}
+el('form').oninput=update;
+el('form').onsubmit=e=>{e.preventDefault();run()};
+el('form').onreset=()=>setTimeout(run,0);
+run();
+</script></html>

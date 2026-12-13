@@ -1,0 +1,39 @@
+# GridLab | Economic dispatch
+
+GridLab compares a minimum-cost electricity allocation with results from a one-layer Quantum Approximate Optimization Algorithm (QAOA) statevector simulator. The browser runs both methods locally using JavaScript.
+
+## Run
+
+Open index.html in a browser. Keep solver.js beside it. No dependencies, build step or account are required. For static hosting, publish the repository root.
+
+Set the hourly demand, source capacities and prices, then choose a sample count and seed. Select **Run comparison** to compare generation, total cost, runtime and demand satisfaction. Export the result as CSV.
+
+## Model
+
+Four sources supply a single hour of demand in 10 MW blocks. The exact solver buys the cheapest available blocks first. QAOA uses bounded binary variables and a squared penalty for supply imbalance. The dashboard reports the least expensive balanced sample observed. It flags insufficient capacity and runs without balanced samples separately.
+
+For the default 100 MW scenario, the exact dispatch uses 30 MW solar, 40 MW wind and 30 MW coal for ₹3,30,000. At seed 42 and 256 samples the simulator returns ₹3,40,000.
+
+This educational model uses synthetic prices and ignores network constraints, losses and generator startup costs. Simulation times measure local computation and cannot establish a quantum speedup.
+
+## Verification
+
+Run these commands from the project directory with Node.js 24.
+
+    node test.js
+    node dashboard-test.js
+    node benchmark.js
+
+The tests check the greedy solution against enumeration, circuit probabilities, binary encoding, sampling and dashboard behavior.
+
+## Repeated sampling experiment
+
+Run `node benchmark.js` to reproduce 90 trials with the default 100 MW scenario. Each budget uses the same 30 seeds (42 + 7919 × i for i from 0 through 29). The optimizer is deterministic. Only the sampled strings change between seeds.
+
+| Samples per run | Runs with a balanced answer | Runs at the optimum | Mean gap among balanced runs |
+|---|---:|---:|---:|
+| 32 | 30/30 | 0/30 | 14.242% |
+| 256 | 30/30 | 15/30 | 3.131% |
+| 1024 | 30/30 | 29/30 | 0.101% |
+
+A balanced answer meets demand. An optimal answer also achieves the minimum cost. In these trials a larger sample budget improved the best observed solution on average. With the same seed, longer runs keep all earlier draws, so their best cost cannot worsen once a feasible answer appears. These results cover one synthetic scenario and do not establish an advantage over other sampling strategies.
