@@ -2,6 +2,18 @@
 
 [Stable v1.0](https://github.com/calfer007/QuantumPowerGrid/tree/a16f64082e335676cf6d6bcb28cd701319edfa0b) · [Day planner](day.html) · [Single-hour lab](index.html)
 
+## Day-ahead demand forecasting
+
+Open **day.html** and select **ML · Synthetic history** under Demand source. The chart compares the next 24 hours with the previous day. The planner rounds predictions up to 10 MW blocks and reports the added energy under hourly details. The original scenario remains the default.
+
+For local data select **ML · My CSV**. Use an unquoted CSV up to 1.5 MB with 28–730 consecutive complete days. Use the header `date,hour,demand_mw` followed by rows such as `2026-01-01,0,72.5`. Include hours 0–23 in ascending order for each date, with nonnegative MW values. Choose a consistent time basis without missing or repeated hours. Processing stays in the browser. Supply and battery limits remain synthetic and can make a forecast infeasible.
+
+**Model.** forecast.js fits 24 ridge regressions, one per hour. Inputs are the same hour yesterday and one week earlier, yesterday’s mean load and a weekend flag. The first seven days supply lagged features. Each fit standardizes inputs using training data and uses a penalty of 1 on slopes only. Negative predictions are clipped to zero.
+
+**Evaluation.** Each of the last seven days is predicted from earlier observations only. Mean absolute error covers 168 unrounded hourly forecasts. The model then refits on all available history. On the 84-day synthetic example the errors were 2.63 MW for ridge, 4.63 MW for repeating yesterday and 4.56 MW for repeating last week. Real-world accuracy is unknown. The model omits weather, holidays and uncertainty intervals.
+
+Run `node forecast-test.js` to check time ordering, CSV validation, model output and planner integration. For static deployment keep both HTML pages and solver.js, schedule.js, forecast.js and forecast-view.js together.
+
 ## Daily scheduling
 
 Open day.html to compare a synthetic day with and without ideal battery storage. The day planner uses classical dynamic programming. QAOA remains a separate single-hour experiment.
@@ -10,6 +22,7 @@ Open day.html to compare a synthetic day with and without ideal battery storage.
 |---|---|---|
 | Single-hour dispatch | index.html and solver.js | test.js and dashboard-test.js |
 | Battery scheduling | day.html and schedule.js | schedule-test.js |
+| Load forecasting | forecast.js and forecast-view.js | forecast-test.js |
 | Sampling study | benchmark.js | Results below |
 
 For each hour and possible ending charge, keep the least expensive path to that charge. Generation equals demand plus the increase in stored energy. Each transition respects the power limit and obtains the cheapest generation mix from the hourly solver. This works because future costs depend only on time and remaining energy. Start and finish at zero charge. The model assumes perfect efficiency and no degradation. It is a scheduling baseline, not a full unit commitment model.

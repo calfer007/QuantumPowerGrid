@@ -15,10 +15,20 @@ th,td{padding:8px;border-bottom:1px solid #dde5ea}
 th{font-size:14px}th:first-child,td:first-child{text-align:left}
 figure{margin:0;overflow:auto;background:white;border-radius:14px}
 .charge{color:#116353}.draw{color:#6542ad}
+#forecastBox{background:white;border-radius:14px;padding:18px}
+#forecastBox input{max-width:100%}button{font:inherit;cursor:pointer;background:#116353;color:white;border:0;border-radius:8px;padding:7px 12px}
+#forecastBox svg{display:block;width:100%;margin:8px auto}
+#problem{color:#9e3311}
 </style>
 <main><a href="index.html">← GridLab · Single hour</a>
 <h1>24-hour battery planner</h1>
-<p>Compare one synthetic day with and without battery storage. The classical solver schedules charging and discharging together across all 24 hours.</p>
+<p>Choose a demand profile and compare storage decisions over one day. Supply limits and prices are synthetic.</p>
+<div id="forecastBox">
+<label>Demand source <select id="source"><option value="fixed">Original scenario</option><option value="demo">ML · Synthetic history</option><option value="file">ML · My CSV</option></select></label>
+<div id="upload" hidden><p>Choose a local CSV with 28–730 complete days. Use the header <code>date,hour,demand_mw</code> and rows like <code>2026-01-01,0,72.5</code>. Include hours 0–23 in order. Data stays in this browser.</p>
+<input id="history" type="file" accept=".csv,text/csv" aria-label="Hourly demand history"></div>
+<div id="problem" role="alert"></div><div id="prediction" aria-live="polite"></div>
+</div>
 <section><label>Storage <select id="capacity"><option value="0">0 MWh</option><option value="2">20 MWh</option><option value="4" selected>40 MWh</option><option value="8">80 MWh</option></select></label>
 <label>Power limit <select id="power"><option value="1">10 MW</option><option value="2" selected>20 MW</option><option value="3">30 MW</option></select></label>
 <label>Carbon price <select id="price"><option value="0">₹0/t</option><option value="3000">₹3,000/t</option><option value="10000">₹10,000/t</option></select></label></section>
@@ -29,15 +39,22 @@ figure{margin:0;overflow:auto;background:white;border-radius:14px}
 <p><span class="charge">+ Charge</span> draws extra power. <span class="draw">− Discharge</span> supplies demand. Stored energy is measured at the end of each hour.</p>
 <figure><table><thead><tr><th>Hour</th><th>Demand MW</th><th>Generation MW</th><th>Battery MW</th><th>Stored MWh</th><th>CO₂ (t)</th><th>Generation cost</th></tr></thead><tbody id="rows"></tbody></table></figure>
 <p>Ideal storage with no losses or wear. Starts and ends empty. Solar capacity varies with daylight. Gas prices rise from ₹6,000 to ₹9,000/MWh for hours 17–21. Each row covers one hour.</p></main>
-<script src="solver.js"></script><script src="schedule.js"></script>
+<script src="solver.js"></script><script src="schedule.js"></script><script src="forecast.js"></script>
+<script defer src="forecast-view.js"></script>
 <script>
 const get=id=>document.getElementById(id), money=x=>'₹'+x.toLocaleString('en-IN');
-const hours=dayProfile();
+let hours=dayProfile();
 function show(){
  const capacity=+get('capacity').value,power=+get('power').value,price=+get('price').value;
- const plan=schedule(hours,capacity,power,price),base=schedule(hours,0,0,price);
+ const plan=hours&&schedule(hours,capacity,power,price),base=hours&&schedule(hours,0,0,price);
+ if(!plan){
+   get('rows').innerHTML=get('comparison').innerHTML='';
+   get('totals').textContent=hours?'Supply and storage cannot meet this forecast. Check MW units or try a larger battery.':'';
+   return;
+ }
+ get('totals').textContent='';
  const reference=schedule(hours,capacity,power,0);
- get('totals').innerHTML=[['Total without storage',base.objective],['Total with storage',plan.objective],['Storage savings',base.objective-plan.objective]].map(([title,n])=>'<article>'+title+'<strong>'+money(n)+'</strong></article>').join('');
+ get('totals').innerHTML=[['Total without storage',base?.objective],['Total with storage',plan.objective],['Storage savings',base?base.objective-plan.objective:null]].map(([title,n])=>'<article>'+title+'<strong>'+(n==null?'Unavailable':money(n))+'</strong></article>').join('');
  get('comparison').innerHTML=`<div><b>${plan.tonnes} t CO₂</b> · Generation ${money(plan.cost)} + carbon charge ${money(price*plan.tonnes)}<br>Compared with ₹0/t at the same battery settings, this avoids ${reference.tonnes-plan.tonnes} t CO₂ at ${money(plan.cost-reference.cost)} extra generation cost.</div>`;
  get('rows').innerHTML=plan.rows.map(({d,change,end,cost,tonnes},h)=>`<tr><td>${String(h).padStart(2,'0')}:00</td><td>${10*d}</td><td>${10*(d+change)}</td><td class="${change>0?'charge':'draw'}">${change>0?'+':''}${10*change}</td><td>${10*end}</td><td>${tonnes}</td><td>${money(cost)}</td></tr>`).join('');
 }
