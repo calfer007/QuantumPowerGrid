@@ -20,19 +20,26 @@ figure{margin:0;overflow:auto;background:white;border-radius:14px}
 <h1>24-hour battery planner</h1>
 <p>Compare one synthetic day with and without battery storage. The classical solver schedules charging and discharging together across all 24 hours.</p>
 <section><label>Storage <select id="capacity"><option value="0">0 MWh</option><option value="2">20 MWh</option><option value="4" selected>40 MWh</option><option value="8">80 MWh</option></select></label>
-<label>Power limit <select id="power"><option value="1">10 MW</option><option value="2" selected>20 MW</option><option value="3">30 MW</option></select></label></section>
+<label>Power limit <select id="power"><option value="1">10 MW</option><option value="2" selected>20 MW</option><option value="3">30 MW</option></select></label>
+<label>Carbon price <select id="price"><option value="0">₹0/t</option><option value="3000">₹3,000/t</option><option value="10000">₹10,000/t</option></select></label></section>
 <div id="totals" class="cards" aria-live="polite"></div>
+<section id="comparison" aria-live="polite"></section>
+<details><summary>How carbon pricing changes dispatch</summary>
+<p>The solver minimizes generation cost plus the selected price per tonne of CO₂. The cards show this combined cost. The comparison below them isolates the effect of pricing with the same battery settings. Synthetic emissions per MWh are 0.9 tonnes for coal, 0.4 for gas and zero for wind and solar. Charging emissions count when electricity is generated.</p></details>
 <p><span class="charge">+ Charge</span> draws extra power. <span class="draw">− Discharge</span> supplies demand. Stored energy is measured at the end of each hour.</p>
-<figure><table><thead><tr><th>Hour</th><th>Demand MW</th><th>Generation MW</th><th>Battery MW</th><th>Stored MWh</th><th>Cost</th></tr></thead><tbody id="rows"></tbody></table></figure>
+<figure><table><thead><tr><th>Hour</th><th>Demand MW</th><th>Generation MW</th><th>Battery MW</th><th>Stored MWh</th><th>CO₂ (t)</th><th>Generation cost</th></tr></thead><tbody id="rows"></tbody></table></figure>
 <p>Ideal storage with no losses or wear. Starts and ends empty. Solar capacity varies with daylight. Gas prices rise from ₹6,000 to ₹9,000/MWh for hours 17–21. Each row covers one hour.</p></main>
 <script src="solver.js"></script><script src="schedule.js"></script>
 <script>
 const get=id=>document.getElementById(id), money=x=>'₹'+x.toLocaleString('en-IN');
-const hours=dayProfile(),base=schedule(hours,0,0);
+const hours=dayProfile();
 function show(){
- const plan=schedule(hours,+get('capacity').value,+get('power').value);
- get('totals').innerHTML=[['Without storage',base.cost],['With storage',plan.cost],['Daily savings',base.cost-plan.cost]].map(([title,n])=>'<article>'+title+'<strong>'+money(n)+'</strong></article>').join('');
- get('rows').innerHTML=plan.rows.map(({d,change,end,cost},h)=>`<tr><td>${String(h).padStart(2,'0')}:00</td><td>${10*d}</td><td>${10*(d+change)}</td><td class="${change>0?'charge':'draw'}">${change>0?'+':''}${10*change}</td><td>${10*end}</td><td>${money(cost)}</td></tr>`).join('');
+ const capacity=+get('capacity').value,power=+get('power').value,price=+get('price').value;
+ const plan=schedule(hours,capacity,power,price),base=schedule(hours,0,0,price);
+ const reference=schedule(hours,capacity,power,0);
+ get('totals').innerHTML=[['Total without storage',base.objective],['Total with storage',plan.objective],['Storage savings',base.objective-plan.objective]].map(([title,n])=>'<article>'+title+'<strong>'+money(n)+'</strong></article>').join('');
+ get('comparison').innerHTML=`<div><b>${plan.tonnes} t CO₂</b> · Generation ${money(plan.cost)} + carbon charge ${money(price*plan.tonnes)}<br>Compared with ₹0/t at the same battery settings, this avoids ${reference.tonnes-plan.tonnes} t CO₂ at ${money(plan.cost-reference.cost)} extra generation cost.</div>`;
+ get('rows').innerHTML=plan.rows.map(({d,change,end,cost,tonnes},h)=>`<tr><td>${String(h).padStart(2,'0')}:00</td><td>${10*d}</td><td>${10*(d+change)}</td><td class="${change>0?'charge':'draw'}">${change>0?'+':''}${10*change}</td><td>${10*end}</td><td>${tonnes}</td><td>${money(cost)}</td></tr>`).join('');
 }
-get('power').onchange=get('capacity').onchange=show;show();
+get('price').onchange=get('power').onchange=get('capacity').onchange=show;show();
 </script></html>

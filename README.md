@@ -16,6 +16,12 @@ For each hour and possible ending charge, keep the least expensive path to that 
 
 Run `node schedule-test.js` to verify energy balance, capacity, power, costs, infeasibility and terminal charge.
 
+### Carbon pricing
+
+Choose ₹0, ₹3,000 or ₹10,000 per tonne in the day planner. For each 10 MWh block the model assigns 9 tonnes of CO₂ to coal, 4 to gas and zero to solar and wind. These are synthetic operating assumptions. The solver minimizes generation cost plus the emissions charge across all 24 hours. Emissions are counted once, when power is generated.
+
+Storage savings compare combined costs at the same carbon price. Avoided emissions compare against zero carbon pricing with the same storage capacity and power limit. The hourly cost column excludes the carbon charge. Run `node schedule-test.js` for the 36 dashboard combinations and a two-hour case where pricing reverses the charging decision.
+
 ## Single-hour model
 
 GridLab compares a minimum-cost electricity allocation with results from a one-layer Quantum Approximate Optimization Algorithm (QAOA) statevector simulator. The browser runs both methods locally using JavaScript.

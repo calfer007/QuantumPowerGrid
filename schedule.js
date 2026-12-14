@@ -11,21 +11,31 @@ function dayProfile(){
 
 // State is stored energy in 10 MWh units. Start and finish empty.
 // Each transition dispatches the cheapest feasible generation for that hour.
-function schedule(hours,capacity,power){
+function schedule(hours,capacity,power,price=0){
+  if(!Number.isInteger(price)||price<0||price>100000)
+    throw new RangeError('Carbon price must be an integer from 0 to 100000 INR/t');
   if(![capacity,power].every(x=>Number.isInteger(x)&&x>=0&&x<=24))
     throw new RangeError('Expected integer battery limits in 0..24 blocks');
-  let frontier=new Map([[0,{cost:0,rows:[]}]]);
+  // Synthetic operational tonnes per 10 MWh, in solar/wind/coal/gas order.
+  const factors=[0,0,9,4];
+  let frontier=new Map([[0,{cost:0,tonnes:0,objective:0,rows:[]}]]);
   for(const {d,cap,rate} of hours){
+    // Rank by whole-block cost to avoid rounding fractional prices per MWh.
+    const ranking=rate.map((r,i)=>10*r+price*factors[i]);
     const next=new Map();
     for(const [before,path] of frontier){
       for(let end=Math.max(0,before-power);end<=Math.min(capacity,before+power);end++){
         const change=end-before;
         if(d+change<0) continue;
-        const plan=dispatchHour(d+change,cap,rate);
+        const plan=dispatchHour(d+change,cap,ranking);
         if(!plan) continue;
-        const cost=path.cost+plan.cost;
-        if(next.has(end)&&next.get(end).cost<=cost) continue;
-        next.set(end,{cost,rows:[...path.rows,{d,change,end,...plan}]});
+        const x=plan.x;
+        const fuel=x.reduce((sum,v,i)=>sum+10*v*rate[i],0);
+        const emitted=x.reduce((sum,v,i)=>sum+v*factors[i],0);
+        const cost=path.cost+fuel,tonnes=path.tonnes+emitted;
+        const objective=cost+price*tonnes;
+        if(next.has(end)&&next.get(end).objective<=objective) continue;
+        next.set(end,{cost,tonnes,objective,rows:[...path.rows,{d,change,end,x,cost:fuel,tonnes:emitted}]});
       }
     }
     frontier=next;
